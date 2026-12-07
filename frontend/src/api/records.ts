@@ -8,6 +8,10 @@ export type RecordCommentPreview = {
   author_relation_label: string
   author_avatar_url?: string
   body: string
+  /** 楼中楼：回复某条评论时带上，用于显示「A 回复 B」 */
+  parent_id?: number | null
+  reply_to_id?: number | null
+  reply_to_author_label?: string
   has_audio?: boolean
   created_at: string
 }

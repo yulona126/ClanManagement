@@ -7,6 +7,12 @@ export type Comment = {
   author_relation_label: string
   record_id: number | null
   media_id: number | null
+  /** 所属根评论（两层楼中楼）；顶级评论为 null */
+  parent_id: number | null
+  /** 被回复的那条评论 */
+  reply_to_id: number | null
+  /** 被回复者的称谓，用于「A 回复 B」 */
+  reply_to_author_label: string
   body: string
   audio: MediaAsset | null
   created_at: string
@@ -15,6 +21,8 @@ export type Comment = {
 export type CommentWritePayload = {
   body?: string
   audio_id?: number
+  /** 回复某条评论时传，服务端据此推导所在楼层 */
+  reply_to_id?: number
 }
 
 export type PaginatedComments = {

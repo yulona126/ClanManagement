@@ -563,3 +563,19 @@ owner / editor 可上传任意类型；**普通成员仅可上传 `media_type=au
 - 入参是**按目标顺序排列**的媒体 id；服务端把 `sort_order` 写成数组下标
 - 只接受该记录自己的媒体（否则 400）；权限与「编辑动态」一致：**owner 可改任意，editor 只能改自己发布的**（否则 403）
 - 前端入口：动态详情右上角 `···` → 「调整照片顺序」（拖动缩略图，第一张即封面）
+
+### 评论楼中楼（微信式）
+
+`POST /api/workspaces/{wid}/records/{rid}/comments/`（媒体评论同理）
+新增可选字段 `reply_to_id`：
+
+```json
+{ "body": "恭喜呀", "reply_to_id": 8 }
+```
+
+- `reply_to_id` 指向**被回复的那条评论**（属于同一条动态/媒体，否则 400）
+- 服务端据此推导 `parent`：只做**两层**，回复某条回复时仍归到同一楼
+- 返回体带 `parent_id`、`reply_to_id`、`reply_to_author_label`（用于「A 回复 B」）
+- 列表接口返回**扁平**数组（最新在前），由前端按 `parent_id` 分组
+
+删除规则：删根评论会带走整楼（CASCADE）；只删某条回复时，别人的 `reply_to` 置空（SET_NULL）。

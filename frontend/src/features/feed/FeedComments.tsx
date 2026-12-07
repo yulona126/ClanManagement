@@ -56,6 +56,9 @@ export function FeedComments({
           author_id: created.author_id,
           author_relation_label: created.author_relation_label,
           body: created.body,
+          parent_id: created.parent_id,
+          reply_to_id: created.reply_to_id,
+          reply_to_author_label: created.reply_to_author_label,
           has_audio: Boolean(created.audio),
           created_at: created.created_at,
         },
@@ -82,6 +85,11 @@ export function FeedComments({
                 {c.author_relation_label || '家人'}
               </b>
               <span className="feed-comment-body">
+                {c.reply_to_author_label ? (
+                  <span className="feed-comment-reply-to">
+                    回复 {c.reply_to_author_label}：
+                  </span>
+                ) : null}
                 {c.has_audio ? '［语音评论］' : c.body}
               </span>
             </li>

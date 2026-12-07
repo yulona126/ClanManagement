@@ -331,7 +331,7 @@ class GrowthRecordSerializer(serializers.ModelSerializer):
             return list(prefetched)
         return list(
             Comment.objects.filter(record=obj)
-            .select_related("author")
+            .select_related("author", "reply_to", "reply_to__author")
             .order_by("created_at", "id")
         )
 
@@ -350,6 +350,11 @@ class GrowthRecordSerializer(serializers.ModelSerializer):
                 "author_relation_label": labels.get(c.author_id, ""),
                 "author_avatar_url": avatars.get(c.author_id, ""),
                 "body": c.body,
+                "parent_id": c.parent_id,
+                "reply_to_id": c.reply_to_id,
+                "reply_to_author_label": (
+                    labels.get(c.reply_to.author_id, "") if c.reply_to_id else ""
+                ),
                 "has_audio": bool(c.audio_id),
                 "created_at": c.created_at,
             }
@@ -491,6 +496,9 @@ class CommentSerializer(serializers.ModelSerializer):
     author_id = serializers.IntegerField(source="author.id", read_only=True)
     author_relation_label = serializers.SerializerMethodField()
     audio = MediaAssetAudioSerializer(read_only=True)
+    # 楼中楼：显示「A 回复 B」需要知道被回复者是谁
+    reply_to_id = serializers.IntegerField(source="reply_to.id", read_only=True)
+    reply_to_author_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
@@ -500,6 +508,9 @@ class CommentSerializer(serializers.ModelSerializer):
             "author_relation_label",
             "record_id",
             "media_id",
+            "parent_id",
+            "reply_to_id",
+            "reply_to_author_label",
             "body",
             "audio",
             "created_at",
@@ -509,6 +520,12 @@ class CommentSerializer(serializers.ModelSerializer):
     def get_author_relation_label(self, obj: Comment) -> str:
         labels = self.context.get("author_labels") or {}
         return labels.get(obj.author_id, "")
+
+    def get_reply_to_author_label(self, obj: Comment) -> str:
+        if not obj.reply_to_id:
+            return ""
+        labels = self.context.get("author_labels") or {}
+        return labels.get(obj.reply_to.author_id, "")
 
 
 class CommentWriteSerializer(serializers.Serializer):
@@ -520,6 +537,8 @@ class CommentWriteSerializer(serializers.Serializer):
         default="",
     )
     audio_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    # 回复某条评论时传；只做两层（parent 指向根评论）
+    reply_to_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
     def validate(self, attrs):
         body = (attrs.get("body") or "").strip()

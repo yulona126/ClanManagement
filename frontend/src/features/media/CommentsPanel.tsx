@@ -41,6 +41,8 @@ export function CommentsPanel({
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [body, setBody] = useState('')
+  /** 正在回复的那条评论；null 表示发顶层评论 */
+  const [replyTo, setReplyTo] = useState<Comment | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,7 +100,11 @@ export function CommentsPanel({
     }
   }
 
-  async function submitComment(payload: { body?: string; audio_id?: number }) {
+  async function submitComment(payload: {
+    body?: string
+    audio_id?: number
+    reply_to_id?: number
+  }) {
     setSaving(true)
     setError(null)
     try {
@@ -109,6 +115,7 @@ export function CommentsPanel({
       setComments((prev) => [created, ...prev])
       setBody('')
       setShowVoice(false)
+      setReplyTo(null)
     } catch (err) {
       setError(friendlyError(err, '发送失败'))
     } finally {
@@ -119,7 +126,10 @@ export function CommentsPanel({
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!body.trim() || !canPost) return
-    await submitComment({ body: body.trim() })
+    await submitComment({
+      body: body.trim(),
+      ...(replyTo ? { reply_to_id: replyTo.id } : {}),
+    })
   }
 
   async function onVoice(blob: Blob, mimeType: string, durationMs: number) {
@@ -142,14 +152,17 @@ export function CommentsPanel({
           ? await postRecordComment(workspaceId, targetId, {
               body: body.trim() || undefined,
               audio_id: asset.id,
+              ...(replyTo ? { reply_to_id: replyTo.id } : {}),
             })
           : await postMediaComment(workspaceId, targetId, {
               body: body.trim() || undefined,
               audio_id: asset.id,
+              ...(replyTo ? { reply_to_id: replyTo.id } : {}),
             })
       setComments((prev) => [created, ...prev])
       setBody('')
       setShowVoice(false)
+      setReplyTo(null)
       message.success('语音已发送')
     } catch (err) {
       setError(friendlyError(err, '语音发送失败'))
@@ -177,6 +190,41 @@ export function CommentsPanel({
     })
   }
 
+  /*
+   * 楼层分组：接口返回的是**扁平**评论列表（最新在前），
+   * 这里按 parent_id 归到各自的根评论下。只做两层 —— 与微信一致。
+   * 分页导致根评论还没加载到时，回复临时按顶层显示，避免"评论凭空消失"。
+   */
+  const threads = (() => {
+    const byId = new Map<number, Comment>()
+    comments.forEach((c) => byId.set(c.id, c))
+
+    const roots: Comment[] = []
+    const repliesByRoot = new Map<number, Comment[]>()
+
+    comments.forEach((c) => {
+      const parentId = c.parent_id
+      const parent = parentId ? byId.get(parentId) : null
+      if (!parentId || !parent) {
+        roots.push(c)
+        return
+      }
+      const list = repliesByRoot.get(parentId) ?? []
+      list.push(c)
+      repliesByRoot.set(parentId, list)
+    })
+
+    return roots
+      .map((root) => ({
+        root,
+        // 楼内按时间正序，读起来跟聊天记录一致
+        replies: (repliesByRoot.get(root.id) ?? []).sort((a, b) =>
+          a.created_at.localeCompare(b.created_at),
+        ),
+      }))
+      .sort((a, b) => b.root.created_at.localeCompare(a.root.created_at))
+  })()
+
   const empty = !loading && comments.length === 0
 
   return (
@@ -191,42 +239,118 @@ export function CommentsPanel({
 
       {!loading && !empty ? (
         <ul className="comment-list comment-list--moments">
-          {comments.map((c) => {
-            const canDelete = myRole === 'owner' || c.author_id === user?.id
-            const name = c.author_relation_label || `用户 #${c.author_id}`
+          {threads.map(({ root, replies }) => {
+            const rootName =
+              root.author_relation_label || `用户 #${root.author_id}`
+            const canDeleteRoot =
+              myRole === 'owner' || root.author_id === user?.id
             return (
-              <li key={c.id} className="comment-item comment-item--moments">
-                <p className="comment-line">
-                  <span className="comment-name">{name}</span>
-                  {c.body ? (
-                    <>
-                      <span className="comment-colon">：</span>
-                      <span className="comment-body-inline">{c.body}</span>
-                    </>
+              <li key={root.id} className="comment-thread">
+                <div className="comment-item comment-item--moments">
+                  <p className="comment-line">
+                    <span className="comment-name">{rootName}</span>
+                    {root.body ? (
+                      <>
+                        <span className="comment-colon">：</span>
+                        <span className="comment-body-inline">{root.body}</span>
+                      </>
+                    ) : null}
+                  </p>
+                  {root.audio ? (
+                    <div className="comment-audio">
+                      <VoiceBubble
+                        src={root.audio.file_url}
+                        objectKey={root.audio.object_key}
+                        durationMs={voiceDurations[root.audio.id] ?? null}
+                        onPlayError={(msg) => message.warning(msg)}
+                      />
+                    </div>
                   ) : null}
-                </p>
-                {c.audio ? (
-                  <div className="comment-audio">
-                    <VoiceBubble
-                      src={c.audio.file_url}
-                      objectKey={c.audio.object_key}
-                      durationMs={voiceDurations[c.audio.id] ?? null}
-                      onPlayError={(msg) => message.warning(msg)}
-                    />
+                  <div className="comment-foot">
+                    <time className="meta">
+                      {formatRelativeTime(root.created_at)}
+                    </time>
+                    {canPost ? (
+                      <button
+                        type="button"
+                        className="comment-reply"
+                        onClick={() => setReplyTo(root)}
+                      >
+                        回复
+                      </button>
+                    ) : null}
+                    {canDeleteRoot ? (
+                      <button
+                        type="button"
+                        className="comment-delete"
+                        onClick={() => onDelete(root.id)}
+                      >
+                        删除
+                      </button>
+                    ) : null}
                   </div>
-                ) : null}
-                <div className="comment-foot">
-                  <time className="meta">{formatRelativeTime(c.created_at)}</time>
-                  {canDelete ? (
-                    <button
-                      type="button"
-                      className="comment-delete"
-                      onClick={() => onDelete(c.id)}
-                    >
-                      删除
-                    </button>
-                  ) : null}
                 </div>
+
+                {replies.length > 0 ? (
+                  <ul className="comment-replies">
+                    {replies.map((c) => {
+                      const canDelete =
+                        myRole === 'owner' || c.author_id === user?.id
+                      const name = c.author_relation_label || `用户 #${c.author_id}`
+                      return (
+                        <li key={c.id} className="comment-item comment-item--reply">
+                          <p className="comment-line">
+                            <span className="comment-name">{name}</span>
+                            {c.reply_to_author_label ? (
+                              <span className="comment-reply-to">
+                                回复 {c.reply_to_author_label}
+                              </span>
+                            ) : null}
+                            {c.body ? (
+                              <>
+                                <span className="comment-colon">：</span>
+                                <span className="comment-body-inline">{c.body}</span>
+                              </>
+                            ) : null}
+                          </p>
+                          {c.audio ? (
+                            <div className="comment-audio">
+                              <VoiceBubble
+                                src={c.audio.file_url}
+                                objectKey={c.audio.object_key}
+                                durationMs={voiceDurations[c.audio.id] ?? null}
+                                onPlayError={(msg) => message.warning(msg)}
+                              />
+                            </div>
+                          ) : null}
+                          <div className="comment-foot">
+                            <time className="meta">
+                              {formatRelativeTime(c.created_at)}
+                            </time>
+                            {canPost ? (
+                              <button
+                                type="button"
+                                className="comment-reply"
+                                onClick={() => setReplyTo(c)}
+                              >
+                                回复
+                              </button>
+                            ) : null}
+                            {canDelete ? (
+                              <button
+                                type="button"
+                                className="comment-delete"
+                                onClick={() => onDelete(c.id)}
+                              >
+                                删除
+                              </button>
+                            ) : null}
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : null}
               </li>
             )
           })}
@@ -250,12 +374,33 @@ export function CommentsPanel({
 
       {canPost ? (
         <div className="comment-compose comment-compose--moments">
+          {replyTo ? (
+            <div className="comment-reply-chip">
+              <span>
+                回复 {replyTo.author_relation_label || `用户 #${replyTo.author_id}`}
+              </span>
+              <button
+                type="button"
+                className="comment-reply-cancel"
+                aria-label="取消回复"
+                onClick={() => setReplyTo(null)}
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
           <form className="comment-bar" onSubmit={(e) => void onSubmit(e)}>
             <input
               className="comment-input"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="评论"
+              placeholder={
+                replyTo
+                  ? `回复 ${
+                      replyTo.author_relation_label || `用户 #${replyTo.author_id}`
+                    }…`
+                  : '评论'
+              }
               disabled={saving}
               maxLength={2000}
             />

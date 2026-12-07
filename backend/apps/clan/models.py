@@ -321,6 +321,28 @@ class Comment(models.Model):
         null=True,
         blank=True,
     )
+    """
+    楼中楼（微信式）：
+    - parent：所属的**根评论**。顶级评论为空，回复挂在根评论下（只做两层，不做无限嵌套）。
+    - reply_to：被回复的那条评论（可能是根评论，也可能是同楼里的另一条回复），
+      用来显示「A 回复 B」。
+    删除根评论会连带删掉整楼（CASCADE）；只删某条回复时，别人的 reply_to 置空（SET_NULL），
+    避免整条回复跟着消失。
+    """
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        related_name="replies",
+        null=True,
+        blank=True,
+    )
+    reply_to = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        related_name="replied_by",
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -328,6 +350,7 @@ class Comment(models.Model):
             models.Index(fields=["workspace", "-created_at"]),
             models.Index(fields=["record", "-created_at"]),
             models.Index(fields=["media", "-created_at"]),
+            models.Index(fields=["parent", "created_at"]),
         ]
         ordering = ["created_at", "id"]
         constraints = [

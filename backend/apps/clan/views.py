@@ -1161,6 +1161,37 @@ def _resolve_comment_audio(
     return asset
 
 
+def _resolve_comment_reply(
+    workspace_id: int,
+    reply_to_id: int | None,
+    *,
+    record_id: int | None = None,
+    media_id: int | None = None,
+) -> tuple[Comment | None, Comment | None]:
+    """
+    把「回复某条评论」解析成 (parent, reply_to)。
+
+    只做**两层**：回复某条回复时，parent 仍然指向那一楼的根评论，
+    reply_to 才指向具体被回复的人 —— 微信朋友圈就是这个结构，
+    再深的嵌套在手机屏幕上也读不清。
+    """
+    if not reply_to_id:
+        return None, None
+    try:
+        target = Comment.objects.select_related("parent").get(
+            pk=reply_to_id, workspace_id=workspace_id
+        )
+    except Comment.DoesNotExist as exc:
+        raise ValidationError({"reply_to_id": "被回复的评论不存在。"}) from exc
+
+    if record_id is not None and target.record_id != record_id:
+        raise ValidationError({"reply_to_id": "不能回复其他动态下的评论。"})
+    if media_id is not None and target.media_id != media_id:
+        raise ValidationError({"reply_to_id": "不能回复其他媒体下的评论。"})
+
+    return (target.parent or target), target
+
+
 class RecordCommentListCreateView(APIView):
     def get_permissions(self):
         if self.request.method == "POST":
@@ -1170,7 +1201,9 @@ class RecordCommentListCreateView(APIView):
     def get(self, request, workspace_id: int, rid: int):
         record = _get_record_in_workspace(workspace_id, rid)
         comments = (
-            Comment.objects.select_related("author", "audio")
+            Comment.objects.select_related(
+                "author", "audio", "reply_to", "reply_to__author"
+            )
             .filter(workspace_id=workspace_id, record=record)
             .order_by("-created_at", "-id")
         )
@@ -1189,10 +1222,17 @@ class RecordCommentListCreateView(APIView):
             audio_id=write.validated_data.get("audio_id"),
             expected_record_id=record.id,
         )
+        parent, reply_to = _resolve_comment_reply(
+            workspace_id,
+            write.validated_data.get("reply_to_id"),
+            record_id=record.id,
+        )
         comment = Comment.objects.create(
             workspace_id=workspace_id,
             author=request.user,
             record=record,
+            parent=parent,
+            reply_to=reply_to,
             body=write.validated_data["body"],
             audio=audio,
         )
@@ -1218,7 +1258,9 @@ class MediaCommentListCreateView(APIView):
     def get(self, request, workspace_id: int, mid: int):
         media = self._get_media(workspace_id, mid)
         comments = (
-            Comment.objects.select_related("author", "audio")
+            Comment.objects.select_related(
+                "author", "audio", "reply_to", "reply_to__author"
+            )
             .filter(workspace_id=workspace_id, media=media)
             .order_by("-created_at", "-id")
         )
@@ -1241,10 +1283,17 @@ class MediaCommentListCreateView(APIView):
             audio_id=write.validated_data.get("audio_id"),
             expected_record_id=media.record_id or 0,
         ) if media.record_id else None
+        parent, reply_to = _resolve_comment_reply(
+            workspace_id,
+            write.validated_data.get("reply_to_id"),
+            media_id=media.id,
+        )
         comment = Comment.objects.create(
             workspace_id=workspace_id,
             author=request.user,
             media=media,
+            parent=parent,
+            reply_to=reply_to,
             body=write.validated_data["body"],
             audio=audio,
         )

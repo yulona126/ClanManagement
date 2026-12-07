@@ -2583,6 +2583,82 @@ a.btn-ghost:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------------------------------------------- 楼层式评论（微信式） */
+
+.comment-thread + .comment-thread {
+  border-top: 1px solid var(--color-border-soft, var(--color-border));
+  padding-top: 0.55rem;
+  margin-top: 0.55rem;
+}
+
+/* 楼中楼：左侧一条细线 + 缩进，一眼看出从属关系 */
+.comment-replies {
+  margin: 0.35rem 0 0.15rem 0.1rem;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--color-border-soft, var(--color-border));
+  list-style: none;
+}
+
+.comment-item--reply {
+  padding: 0.2rem 0;
+}
+
+.comment-item--reply + .comment-item--reply {
+  margin-top: 0.15rem;
+}
+
+.comment-reply-to {
+  margin-left: 0.3rem;
+  margin-right: 0.25rem;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.comment-reply,
+.comment-delete {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.comment-reply:hover,
+.comment-delete:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
+/* 输入框上方的「回复 X」提示条 */
+.comment-reply-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 999px;
+  background: var(--color-bg-deep);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.comment-reply-cancel {
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  cursor: pointer;
+}
+
+.comment-reply-cancel:hover {
+  color: var(--color-ink);
+}
+
 /* ---------------------------------------------------- 朋友圈式评论区 */
 
 /*
