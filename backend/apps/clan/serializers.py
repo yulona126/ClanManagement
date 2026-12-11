@@ -336,11 +336,12 @@ class GrowthRecordSerializer(serializers.ModelSerializer):
         )
 
     def get_comment_count(self, obj: GrowthRecord) -> int:
-        return len(self._record_comments(obj))
+        # 已删除的占位不算进"共 N 条评论"
+        return len([c for c in self._record_comments(obj) if not c.is_deleted])
 
     def get_latest_comments(self, obj: GrowthRecord) -> list[dict]:
         """最近 3 条，正序（朋友圈里也是从上往下读）。"""
-        comments = self._record_comments(obj)[-3:]
+        comments = [c for c in self._record_comments(obj) if not c.is_deleted][-3:]
         labels = self.context.get("author_labels") or {}
         avatars = self.context.get("author_avatars") or {}
         return [
@@ -497,7 +498,7 @@ class CommentSerializer(serializers.ModelSerializer):
     author_relation_label = serializers.SerializerMethodField()
     audio = MediaAssetAudioSerializer(read_only=True)
     # 楼中楼：显示「A 回复 B」需要知道被回复者是谁
-    reply_to_id = serializers.IntegerField(source="reply_to.id", read_only=True)
+    reply_to_id = serializers.IntegerField(read_only=True, allow_null=True)
     reply_to_author_label = serializers.SerializerMethodField()
 
     class Meta:
@@ -511,6 +512,8 @@ class CommentSerializer(serializers.ModelSerializer):
             "parent_id",
             "reply_to_id",
             "reply_to_author_label",
+            "is_deleted",
+            "deleted_at",
             "body",
             "audio",
             "created_at",

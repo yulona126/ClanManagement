@@ -578,4 +578,10 @@ owner / editor 可上传任意类型；**普通成员仅可上传 `media_type=au
 - 返回体带 `parent_id`、`reply_to_id`、`reply_to_author_label`（用于「A 回复 B」）
 - 列表接口返回**扁平**数组（最新在前），由前端按 `parent_id` 分组
 
-删除规则：删根评论会带走整楼（CASCADE）；只删某条回复时，别人的 `reply_to` 置空（SET_NULL）。
+**删除（微信式软删除）** `DELETE /api/workspaces/{wid}/comments/{cid}/`
+
+- 这条评论**还有人依赖**（楼下有回复，或有人回复了它）→ 软删除：
+  清空文字/语音、`is_deleted=true`，保留占位「该评论已删除」，别人的回复照常显示
+- 没有任何依赖 → 直接删行，不留噪音
+- 响应 `{ "id": 13, "deleted": "soft" | "hard" }`
+- 软删除的占位**不计入** `comment_count`，也不出现在 feed 的最新评论里

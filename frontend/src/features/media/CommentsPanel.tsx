@@ -180,8 +180,19 @@ export function CommentsPanel({
       centered: true,
       onOk: async () => {
         try {
-          await deleteComment(workspaceId, cid)
-          setComments((prev) => prev.filter((c) => c.id !== cid))
+          const res = await deleteComment(workspaceId, cid)
+          if (res?.deleted === 'soft') {
+            // 微信式：内容清空、保留占位，别人的回复留在原地
+            setComments((prev) =>
+              prev.map((c) =>
+                c.id === cid
+                  ? { ...c, is_deleted: true, body: '', audio: null }
+                  : c,
+              ),
+            )
+          } else {
+            setComments((prev) => prev.filter((c) => c.id !== cid))
+          }
         } catch (err) {
           setError(friendlyError(err, '删除失败'))
           throw err
@@ -247,6 +258,11 @@ export function CommentsPanel({
             return (
               <li key={root.id} className="comment-thread">
                 <div className="comment-item comment-item--moments">
+                  {root.is_deleted ? (
+                    <p className="comment-line comment-line--deleted">
+                      <span className="comment-deleted">该评论已删除</span>
+                    </p>
+                  ) : (
                   <p className="comment-line">
                     <span className="comment-name">{rootName}</span>
                     {root.body ? (
@@ -256,6 +272,7 @@ export function CommentsPanel({
                       </>
                     ) : null}
                   </p>
+                  )}
                   {root.audio ? (
                     <div className="comment-audio">
                       <VoiceBubble
@@ -267,10 +284,12 @@ export function CommentsPanel({
                     </div>
                   ) : null}
                   <div className="comment-foot">
-                    <time className="meta">
-                      {formatRelativeTime(root.created_at)}
-                    </time>
-                    {canPost ? (
+                    {root.is_deleted ? null : (
+                      <time className="meta">
+                        {formatRelativeTime(root.created_at)}
+                      </time>
+                    )}
+                    {canPost && !root.is_deleted ? (
                       <button
                         type="button"
                         className="comment-reply"
@@ -279,7 +298,7 @@ export function CommentsPanel({
                         回复
                       </button>
                     ) : null}
-                    {canDeleteRoot ? (
+                    {canDeleteRoot && !root.is_deleted ? (
                       <button
                         type="button"
                         className="comment-delete"
@@ -299,6 +318,11 @@ export function CommentsPanel({
                       const name = c.author_relation_label || `用户 #${c.author_id}`
                       return (
                         <li key={c.id} className="comment-item comment-item--reply">
+                          {c.is_deleted ? (
+                            <p className="comment-line comment-line--deleted">
+                              <span className="comment-deleted">该评论已删除</span>
+                            </p>
+                          ) : (
                           <p className="comment-line">
                             <span className="comment-name">{name}</span>
                             {c.reply_to_author_label ? (
@@ -313,6 +337,7 @@ export function CommentsPanel({
                               </>
                             ) : null}
                           </p>
+                          )}
                           {c.audio ? (
                             <div className="comment-audio">
                               <VoiceBubble
@@ -324,10 +349,12 @@ export function CommentsPanel({
                             </div>
                           ) : null}
                           <div className="comment-foot">
-                            <time className="meta">
-                              {formatRelativeTime(c.created_at)}
-                            </time>
-                            {canPost ? (
+                            {c.is_deleted ? null : (
+                              <time className="meta">
+                                {formatRelativeTime(c.created_at)}
+                              </time>
+                            )}
+                            {canPost && !c.is_deleted ? (
                               <button
                                 type="button"
                                 className="comment-reply"
@@ -336,7 +363,7 @@ export function CommentsPanel({
                                 回复
                               </button>
                             ) : null}
-                            {canDelete ? (
+                            {canDelete && !c.is_deleted ? (
                               <button
                                 type="button"
                                 className="comment-delete"

@@ -343,6 +343,13 @@ class Comment(models.Model):
         null=True,
         blank=True,
     )
+    """
+    软删除（微信式）：删掉自己的评论时，如果楼下还有别人的回复，
+    就把内容清空、标记删除，保留这一行当占位 —— 别人的回复不会跟着消失。
+    没有任何依赖时才真正删行。
+    """
+    is_deleted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

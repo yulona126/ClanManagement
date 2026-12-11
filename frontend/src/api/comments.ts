@@ -13,6 +13,9 @@ export type Comment = {
   reply_to_id: number | null
   /** 被回复者的称谓，用于「A 回复 B」 */
   reply_to_author_label: string
+  /** 软删除占位：内容已清空，但楼下还有别人的回复 */
+  is_deleted: boolean
+  deleted_at: string | null
   body: string
   audio: MediaAsset | null
   created_at: string
@@ -83,6 +86,9 @@ export async function postMediaComment(
 export async function deleteComment(
   workspaceId: number,
   commentId: number,
-): Promise<void> {
-  await api.delete(`/api/workspaces/${workspaceId}/comments/${commentId}/`)
+): Promise<{ id: number; deleted: 'soft' | 'hard' }> {
+  const { data } = await api.delete<{ id: number; deleted: 'soft' | 'hard' }>(
+    `/api/workspaces/${workspaceId}/comments/${commentId}/`,
+  )
+  return data
 }

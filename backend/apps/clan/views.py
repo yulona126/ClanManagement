@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Prefetch
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import (
@@ -1314,8 +1315,25 @@ class CommentDeleteView(APIView):
         except Comment.DoesNotExist as exc:
             raise NotFound("评论不存在。") from exc
         self.check_object_permissions(request, comment)
+
+        """
+        微信式删除：
+        - 这条评论**还有人依赖**（楼下有回复，或有人回复了它）→ 软删除：
+          清空文字/语音，保留占位，别人的回复照常显示；
+        - 没有任何依赖 → 直接删行，不留噪音。
+        """
+        has_replies = comment.replies.exists()
+        is_replied_to = Comment.objects.filter(reply_to=comment).exists()
+        if has_replies or is_replied_to:
+            comment.is_deleted = True
+            comment.deleted_at = timezone.now()
+            comment.body = ""
+            comment.audio = None
+            comment.save(update_fields=["is_deleted", "deleted_at", "body", "audio"])
+            return Response({"id": cid, "deleted": "soft"})
+
         comment.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response({"id": cid, "deleted": "hard"})
 
 
 class AlbumPagination(PageNumberPagination):
